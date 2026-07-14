@@ -235,7 +235,19 @@ void decode_execute(uint16_t instruction, int shift_option_v1, int indexer_v1){
         break;
 
     case 0xe: // skip if pressed
-        // TODO
+        last_byte = instruction & 0xff;
+        x = registers[(instruction & 0xf00) >> 8];
+        if (x < 0x10)
+        {
+            if (last_byte == 0x9e)
+            {
+                program_counter += keys[x] * 2;
+            }
+            else if (last_byte == 0xa1)
+            {
+                program_counter += (1 - keys[x]) * 2;
+            }
+        }
         break;
 
     case 0xf:
@@ -247,7 +259,15 @@ void decode_execute(uint16_t instruction, int shift_option_v1, int indexer_v1){
             break;
 
         case 0x0a: // get key
-            // TODO
+            waiting_for_key = instruction;
+            for (i = 0; i < 0x10; i++)
+            {
+                if (keys[i]){
+                    registers[(instruction & 0xf00) >> 8] = i;
+                    waiting_for_key = 0;
+                    break;
+                }
+            }
             break;
             
         case 0x15: // set delay timer = x

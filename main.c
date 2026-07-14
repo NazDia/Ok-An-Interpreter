@@ -9,25 +9,40 @@
 #define SCALE 10
 #define WHITE_COLOR 0xffffffff
 #define BLACK_COLOR 0xffffffff
+#define NANO_SECOND_EXECUTION_DELTA 1428571
 
 static SDL_Window *window = NULL;
 static SDL_Renderer *renderer = NULL;
+static uint64_t prev_ticks = 0;
 
-void log_screen(){
-    for (size_t i = 0; i < 32; i++)
-    {
-        for (size_t j = 0; j < 64; j++)
-        {
-            printf("%d", screen[i * 64 + j] == 0xffffffff);
-        }
-        printf("\n");
-    }
+void populate_key_maps(){
+    keys = (uint8_t *)malloc(0x11 * sizeof(uint8_t));
+    memset(keys, 0, 0x11 * sizeof(uint8_t));
+    keymap = (uint8_t *)malloc(SDL_SCANCODE_COUNT * sizeof(uint8_t));
+    memset(keymap, 0x10, SDL_SCANCODE_COUNT * sizeof(uint8_t));
+    keymap[SDL_SCANCODE_1] = 0x1; // 1 -> 1
+    keymap[SDL_SCANCODE_2] = 0x2; // 2 -> 2
+    keymap[SDL_SCANCODE_3] = 0x3; // 3 -> 3
+    keymap[SDL_SCANCODE_4] = 0xC; // 4 -> C
+    keymap[SDL_SCANCODE_Q] = 0x4; // Q -> 4
+    keymap[SDL_SCANCODE_W] = 0x5; // W -> 5
+    keymap[SDL_SCANCODE_E] = 0x6; // E -> 6
+    keymap[SDL_SCANCODE_R] = 0xD; // R -> D
+    keymap[SDL_SCANCODE_A] = 0x7; // A -> 7
+    keymap[SDL_SCANCODE_S] = 0x8; // S -> 8
+    keymap[SDL_SCANCODE_D] = 0x9; // D -> 9
+    keymap[SDL_SCANCODE_F] = 0xE; // F -> E
+    keymap[SDL_SCANCODE_Z] = 0xA; // Z -> A
+    keymap[SDL_SCANCODE_X] = 0x0; // X -> 0
+    keymap[SDL_SCANCODE_C] = 0xB; // C -> B
+    keymap[SDL_SCANCODE_V] = 0xF; // V -> F
 }
 
 SDL_AppResult SDL_AppInit(void **appstate, int argc, char *argv[])
 {
     error_text = (char *)malloc(sizeof(char) * 32);
-    error_text = "\00";
+    error_text = "\0";
+    populate_key_maps();
     SDL_SetAppMetadata("Example Renderer Clear", "1.0", "com.example.renderer-clear");
     initialize();
 
@@ -86,9 +101,13 @@ SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *event)
     if (event->type == SDL_EVENT_QUIT) {
         return SDL_APP_SUCCESS;
     }
-    else if (event->type == SDL_EVENT_KEY_DOWN && event->key.scancode == SDL_SCANCODE_1)
+    else if (event->type == SDL_EVENT_KEY_DOWN && !event->key.repeat)
     {
-        /* code */
+        keys[keymap[event->key.scancode]] = 1;
+    }
+    else if (event->type == SDL_EVENT_KEY_UP)
+    {
+        keys[keymap[event->key.scancode]] = 0;
     }
     
     return SDL_APP_CONTINUE;
@@ -99,10 +118,22 @@ SDL_AppResult SDL_AppIterate(void *appstate)
     SDL_Surface *surface = NULL;
     uint32_t * pixels = NULL;
     int pitch = 0;
-    const double now = ((double)SDL_GetTicks()) / 1000.0;  /* convert from milliseconds to seconds. */
+    const uint64_t delta = SDL_GetTicksNS() - prev_ticks;  /* convert from milliseconds to seconds. */
 
-    SDL_UpdateTexture(texture, NULL, screen, WIDTH * 4);
+    if (waiting_for_key)
+    {
+        decode_execute(waiting_for_key, 1, 1);
+        return SDL_APP_CONTINUE;
+    }
+    
+    if (delta <= NANO_SECOND_EXECUTION_DELTA)
+    {
+        return SDL_APP_CONTINUE;
+    }
+    
+    prev_ticks = SDL_GetTicksNS();
     decode_execute(fetch(), 1, 1);
+    SDL_UpdateTexture(texture, NULL, screen, WIDTH * 4);
 
     if (error_text[0] != '\0')
     {

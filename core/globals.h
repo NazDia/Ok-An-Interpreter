@@ -24,5 +24,8 @@ extern bool display_change;
 extern char* error_text;
 extern bool endian; // 1 for little-endian, 0 for big-endian
 extern SDL_Texture* texture;
+extern uint8_t* keys;
+extern uint8_t* keymap;
+extern uint16_t waiting_for_key;
 
 #endif
