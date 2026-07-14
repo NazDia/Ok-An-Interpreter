@@ -40,6 +40,8 @@ void decode_execute(uint16_t instruction, int shift_option_v1, int indexer_v1){
     uint16_t short_result;
     uint16_t temp_short;
     size_t i;
+    uint8_t x;
+    uint8_t y;
     switch (first_nibble)
     {
     case 0:
@@ -109,18 +111,20 @@ void decode_execute(uint16_t instruction, int shift_option_v1, int indexer_v1){
             break;
 
         case 4: // add
-            short_result = registers[(instruction & 0xf00) >> 8];
+            x = (instruction & 0xf00) >> 8;
+            short_result = registers[x];
             temp_short = short_result;
             short_result += registers[(instruction & 0xf0) >> 4];
-            registers[(instruction & 0xf00) >> 8] = short_result;
+            registers[x] = short_result;
             registers[0xf] = short_result < temp_short;
             break;
 
         case 5: // subtract
-            short_result = registers[(instruction & 0xf00) >> 8];
+            x = (instruction & 0xf00) >> 8;
+            short_result = registers[x];
             temp_short = short_result;
             short_result -= registers[(instruction & 0xf0) >> 4];
-            registers[(instruction & 0xf00) >> 8] = short_result;
+            registers[x] = short_result;
             registers[0xf] = short_result < temp_short;
             break;
 
@@ -132,17 +136,19 @@ void decode_execute(uint16_t instruction, int shift_option_v1, int indexer_v1){
                 registers[(instruction & 0xf00) >> 8] = temp_short >> 1;
             }
             else{ // newer version
-                temp_short = registers[(instruction & 0xf00) >> 8];
+                x = (instruction & 0xf00) >> 8;
+                temp_short = registers[x];
                 registers[0xf] = temp_short & 1;
-                registers[(instruction & 0xf00) >> 8] >>= 1;
+                registers[x] >>= 1;
             }
             break;
 
         case 7: // subtract
+            x = (instruction & 0xf00) >> 8;
             short_result = registers[(instruction & 0xf0) >> 4];
             temp_short = short_result;
-            short_result -= registers[(instruction & 0xf00) >> 8];
-            registers[(instruction & 0xf00) >> 8] = short_result;
+            short_result -= registers[x];
+            registers[x] = short_result;
             registers[0xf] = short_result < temp_short;
             break;
 
@@ -154,9 +160,10 @@ void decode_execute(uint16_t instruction, int shift_option_v1, int indexer_v1){
                 registers[(instruction & 0xf00) >> 8] = temp_short << 1;
             }
             else{
-                temp_short = registers[(instruction & 0xf00) >> 8];
+                x = (instruction & 0xf00) >> 8;
+                temp_short = registers[x];
                 registers[0xf] = temp_short >> 15;
-                registers[(instruction & 0xf00) >> 8] = temp_short << 1;
+                registers[x] = temp_short << 1;
             }
             break;
         
@@ -189,8 +196,8 @@ void decode_execute(uint16_t instruction, int shift_option_v1, int indexer_v1){
     case 0xd: // draw call
         display_change = true;
         size_t j;
-        uint8_t x = (uint8_t)registers[(instruction & 0xf00) >> 8] & 0x3f; // x
-        uint8_t y = registers[(instruction & 0xf0) >> 4] & 0x1f; // y
+        x = (uint8_t)registers[(instruction & 0xf00) >> 8] & 0x3f; // x
+        y = registers[(instruction & 0xf0) >> 4] & 0x1f; // y
         uint8_t n = instruction & 0xf; // n
         uint16_t carry_flag = 0;
         SDL_Rect rect = {
@@ -201,21 +208,25 @@ void decode_execute(uint16_t instruction, int shift_option_v1, int indexer_v1){
         };
         int pitch;
         uint32_t* pixels;
+        uint16_t current_index = x + y * 64;
         if (SDL_LockTexture(texture, &rect, (void **)&pixels, &pitch))
         {
-            for (i = 0; i < n; i++)
+            for (i = 0; i < n; i++, current_index += 56)
             {
                 if (y + i < 32)
                 {
-                    for (j = 0; j < 8; j++)
+                    for (j = 0; j < 8; j++, current_index++)
                     {
                         if (x + j < 64){
-                            uint8_t on = (screen[x + j + (y + i) * 64] == 0xffffffff);
+                            uint8_t on = (screen[current_index] == 0xffffffff);
                             carry_flag |= on & memory[index_reg + i] >> (7 - j);
-                            pixels[x + j + (y + i) * 64] = (on ^ (memory[index_reg + i] >> (7 - j) & 1)) ? 0xffffffff : 0x000000ff;
-                            screen[x + j + (y + i) * 64] = pixels[x + j + (y + i) * 64];
+                            pixels[current_index] = (on ^ (memory[index_reg + i] >> (7 - j) & 1)) ? 0xffffffff : 0x000000ff;
+                            screen[current_index] = pixels[current_index];
                         }
                     }
+                }
+                else {
+                    break;
                 }
             }
             SDL_UnlockTexture(texture);
