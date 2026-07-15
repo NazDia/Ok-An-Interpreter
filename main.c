@@ -1,6 +1,7 @@
 #define SDL_MAIN_USE_CALLBACKS
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
+#include <SDL3/SDL_audio.h>
 #include "core/globals.h"
 #include "core/instruction_handling.h"
 
@@ -10,10 +11,14 @@
 #define WHITE_COLOR 0xffffffff
 #define BLACK_COLOR 0xffffffff
 #define NANO_SECOND_EXECUTION_DELTA 1428571
+#define TIMERS_INTERVAL 16666666
 
 static SDL_Window *window = NULL;
 static SDL_Renderer *renderer = NULL;
+static SDL_AudioStream *stream = NULL;
 static uint64_t prev_ticks = 0;
+static uint64_t prev_ticks_timers = 0;
+static int current_sine_sample = 0;
 
 void populate_key_maps(){
     keys = (uint8_t *)malloc(0x11 * sizeof(uint8_t));
@@ -38,8 +43,46 @@ void populate_key_maps(){
     keymap[SDL_SCANCODE_V] = 0xF; // V -> F
 }
 
+void try_decrease_timers()
+{
+    uint64_t current_timer_ticks = SDL_GetTicksNS();
+    if (current_timer_ticks - prev_ticks_timers > TIMERS_INTERVAL)
+    {
+        delay_timer = delay_timer == 0 ? delay_timer : delay_timer - 1;
+        sound_timer = sound_timer == 0 ? sound_timer : sound_timer - 1;
+        prev_ticks_timers = current_timer_ticks;
+    }
+    
+}
+
+static void SDLCALL feed_audio_stream(void * userdata, SDL_AudioStream * astream, int additional_amount, int total_amount)
+{
+    additional_amount /= sizeof(float);
+    while (additional_amount > 0)
+    {
+        float samples[128];
+        const int total = SDL_min(additional_amount, SDL_arraysize(samples));
+        int i;
+
+        for (i = 0; i < total; i++)
+        {
+            const int freq = 440;
+            const float phase = current_sine_sample * freq / 48000.0f;
+            samples[i] = sound_timer == 0 ? 0 : SDL_sinf(phase * 2 * SDL_PI_F);
+            current_sine_sample++;
+        }
+
+        current_sine_sample %= 48000;
+
+        SDL_PutAudioStreamData(astream, samples, total * sizeof(float));
+        additional_amount -= total;
+    }
+    
+}
+
 SDL_AppResult SDL_AppInit(void **appstate, int argc, char *argv[])
 {
+    SDL_AudioSpec spec;
     error_text = (char *)malloc(sizeof(char) * 32);
     error_text = "\0";
     populate_key_maps();
@@ -93,6 +136,18 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char *argv[])
         return SDL_APP_FAILURE;
     }
 
+    spec.channels = 1;
+    spec.format = SDL_AUDIO_F32;
+    spec.freq = 48000;
+
+    stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, feed_audio_stream, NULL);
+
+    if (!stream) {
+        SDL_Log("%s", SDL_GetError());
+        return SDL_APP_FAILURE;
+    }
+    SDL_ResumeAudioStreamDevice(stream);
+
     return SDL_APP_CONTINUE;
 }
 
@@ -123,16 +178,19 @@ SDL_AppResult SDL_AppIterate(void *appstate)
     if (waiting_for_key)
     {
         decode_execute(waiting_for_key, 1, 1);
+        try_decrease_timers();
         return SDL_APP_CONTINUE;
     }
     
     if (delta <= NANO_SECOND_EXECUTION_DELTA)
     {
+        try_decrease_timers();
         return SDL_APP_CONTINUE;
     }
     
     prev_ticks = SDL_GetTicksNS();
     decode_execute(fetch(), 1, 1);
+    try_decrease_timers(); // Want this to be executed always AFTER executing instructions
     SDL_UpdateTexture(texture, NULL, screen, WIDTH * 4);
 
     if (error_text[0] != '\0')
