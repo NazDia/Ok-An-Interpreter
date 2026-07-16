@@ -189,7 +189,15 @@ SDL_AppResult SDL_AppIterate(void *appstate)
     }
     
     prev_ticks = SDL_GetTicksNS();
-    decode_execute(fetch(), 1, 1);
+    uint16_t instruction = fetch();
+
+    if (error_text[0] != '\0')
+    {
+        SDL_Log("%s", error_text);
+        return SDL_APP_FAILURE;
+    }
+
+    decode_execute(instruction, 1, 1);
     try_decrease_timers(); // Want this to be executed always AFTER executing instructions
     SDL_UpdateTexture(texture, NULL, screen, WIDTH * 4);
 

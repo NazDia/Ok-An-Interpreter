@@ -1,5 +1,7 @@
 #include "instruction_handling.h"
 
+#define SEG_FAULT_ERROR "Segmentation Fault.\n"
+
 static uint8_t* registers;
 static uint16_t* stack;
 static uint16_t program_counter;
@@ -25,6 +27,12 @@ void free_memory(){
 }
 
 uint16_t fetch(){
+    if (program_counter >= MEMORY_SIZE - 1)
+    {
+        error_text = SEG_FAULT_ERROR;
+        return 0;
+    }
+    
     uint16_t instruction = 
         ((uint16_t)memory[program_counter] << 8) |
         (uint16_t)memory[program_counter + 1];
@@ -62,7 +70,7 @@ void decode_execute(uint16_t instruction, int shift_option_v1, int indexer_v1){
         break;
 
     case 2: // call subroutine
-        if (stack_index >= 16) {
+        if (stack_index >= STACK_LEVELS) {
             error_text = "Stack Overflow\n\0";
             return;
         }
@@ -209,6 +217,10 @@ void decode_execute(uint16_t instruction, int shift_option_v1, int indexer_v1){
         int pitch;
         uint32_t* pixels;
         uint16_t current_index = x + y * 64;
+        if (index_reg + n > MEMORY_SIZE){
+            error_text = SEG_FAULT_ERROR;
+            return;
+        }
         if (SDL_LockTexture(texture, &rect, (void **)&pixels, &pitch))
         {
             for (i = 0; i < n; i++, current_index += 56)
@@ -290,15 +302,23 @@ void decode_execute(uint16_t instruction, int shift_option_v1, int indexer_v1){
         case 0x33: // transforms to decimal number and stores it in I, I + 1, I + 2 example 0xff = 255 -> 2, 5, 5
             temp_nibble = registers[(instruction & 0xf00) >> 8];
             uint16_t current_index = index_reg;
+            uint16_t limit = current_index + 2;
+            if (limit >= MEMORY_SIZE){
+                error_text = SEG_FAULT_ERROR;
+                return;
+            }
             memory[current_index] = temp_nibble / 100;
             current_index++;
             memory[current_index] = (temp_nibble / 10) % 10;
-            current_index++;
-            memory[current_index] = temp_nibble % 10;
+            memory[limit] = temp_nibble % 10;
             break;
 
         case 0x55: // store in memory
             temp_nibble = (instruction & 0xf00) >> 8;
+            if (index_reg + temp_nibble * sizeof(uint16_t) >= MEMORY_SIZE - 1){
+                error_text = SEG_FAULT_ERROR;
+                return;
+            }
             temp_nibble++;
             memcpy(memory + index_reg, registers, temp_nibble * sizeof(uint16_t));
             index_reg += indexer_v1 * temp_nibble;
@@ -306,6 +326,10 @@ void decode_execute(uint16_t instruction, int shift_option_v1, int indexer_v1){
 
         case 0x65: // load from memory
             temp_nibble = (instruction & 0xf00) >> 8;
+            if (index_reg + temp_nibble * sizeof(uint16_t) >= MEMORY_SIZE - 1){
+                error_text = SEG_FAULT_ERROR;
+                return;
+            }
             temp_nibble++;
             memcpy(registers, memory + index_reg, temp_nibble * sizeof(uint16_t));
             index_reg += indexer_v1 * temp_nibble;
