@@ -1,6 +1,7 @@
 #include "instruction_handling.h"
 
 #define SEG_FAULT_ERROR "Segmentation Fault.\n"
+#define UNSUPPORTED_INSTRUCTION "Unsupported Instruction.\n"
 
 static uint8_t* registers;
 static uint16_t* stack;
@@ -62,6 +63,10 @@ void decode_execute(uint16_t instruction, int shift_option_v1, int indexer_v1){
             }
             program_counter = stack[--stack_index];
         }
+        else {
+            error_text = UNSUPPORTED_INSTRUCTION;
+            return;
+        }
         break;
 
     case 1: // jump
@@ -86,7 +91,11 @@ void decode_execute(uint16_t instruction, int shift_option_v1, int indexer_v1){
         program_counter += (registers[(instruction & 0xf00) >> 8] != (instruction & 0xff)) << 1;
         break;
 
-    case 5: // equality comp reg
+    case 5: // skip equality comp reg
+        if (instruction & 0xf != 0) {
+            error_text = UNSUPPORTED_INSTRUCTION;
+            return;
+        }
         program_counter += (registers[(instruction & 0xf00) >> 8] == registers[(instruction & 0xf0) >> 4]) << 1;
         break;
 
@@ -176,11 +185,16 @@ void decode_execute(uint16_t instruction, int shift_option_v1, int indexer_v1){
             break;
         
         default:
+            error_text = UNSUPPORTED_INSTRUCTION;
             break;
         }
         break;
 
-    case 9: // nequality comp reg
+    case 9: // skip nequality comp reg
+        if (instruction & 0xf != 0) {
+            error_text = UNSUPPORTED_INSTRUCTION;
+            return;
+        }
         program_counter += (registers[(instruction & 0xf00) >> 8] != registers[(instruction & 0xf0) >> 4]) << 1;
         break;
 
@@ -259,6 +273,11 @@ void decode_execute(uint16_t instruction, int shift_option_v1, int indexer_v1){
             {
                 program_counter += (1 - keys[x]) * 2;
             }
+            else
+            {
+                error_text = UNSUPPORTED_INSTRUCTION;
+                return;
+            }
         }
         break;
 
@@ -336,6 +355,7 @@ void decode_execute(uint16_t instruction, int shift_option_v1, int indexer_v1){
             break;
 
         default:
+            error_text = UNSUPPORTED_INSTRUCTION;
             break;
         }
 
